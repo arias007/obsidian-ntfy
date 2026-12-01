@@ -6666,7 +6666,12 @@ module.exports = class AndroidNtfyNotifierPlugin extends Plugin {
     // another full-vault read immediately after every scan.
     this.clearStatusCountRefresh();
     this.statusCountRefreshId = (this.statusCountRefreshId || 0) + 1;
-    this.setStatusCountsFromNotificationTasks(reminders, failed ? `(${failed} fail)` : "");
+    // 走同一口径（过滤 #someday）。这里原来直接传 reminders 全量，
+    // 于是状态栏显示的是「含 someday」的数，跟面板徽章永远差一截。
+    this.setStatusCountsFromNotificationTasks(
+      this.notificationTasksFromReminders(reminders),
+      failed ? `(${failed} fail)` : "",
+    );
 
     if (showNotice) {
       new Notice(`${PLUGIN_NAME}: ${scheduled} ${this.uiText("条已发送/已安排", "sent/scheduled")}, ${queued} ${this.uiText("条排队中", "queued")}, ${skipped} ${this.uiText("条已跳过", "skipped")}, ${failed} ${this.uiText("条失败", "failed")}`);
@@ -6683,12 +6688,14 @@ module.exports = class AndroidNtfyNotifierPlugin extends Plugin {
       .sort((a, b) => this.taskSortTime(a) - this.taskSortTime(b));
   }
 
-  async collectNotificationTasks() {
-    const reminders = await this.collectReminders();
+  // ★ 单一事实来源：「待处理」= 未完成 + 有日期 + 没打 #someday。
+  // 状态栏计数、面板导航徽章、扫描结束后的回写，全部走这一个函数，
+  // 否则同一个数字会被算出两个值（历史上就是 16 与 22 打架）。
+  notificationTasksFromReminders(reminders) {
     const queueIds = new Set((this.settings.queue || []).map((item) => item.id));
     const sent = this.settings.sent || {};
     const ignored = this.settings.ignoredReminders || {};
-    return reminders
+    return (Array.isArray(reminders) ? reminders : [])
       // v1.9.0: 打了 #someday 的从「待处理」移除（它不再是「待办」，是「以后再说」）。
       // 注意只影响待处理列表，整库待办分组保持不变。
       .filter((reminder) => !reminder.someday)
@@ -6704,6 +6711,10 @@ module.exports = class AndroidNtfyNotifierPlugin extends Plugin {
           : "pending",
       }))
       .sort((a, b) => this.taskSortTime(a) - this.taskSortTime(b));
+  }
+
+  async collectNotificationTasks() {
+    return this.notificationTasksFromReminders(await this.collectReminders());
   }
 
   bumpVaultScanRevision() {

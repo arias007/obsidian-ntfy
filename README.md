@@ -15,6 +15,15 @@ This is a lightweight Obsidian plugin for ntfy notifications and optional AI web
 
 Why ntfy: Obsidian mobile plugins cannot directly create Android system notifications. This plugin sends reminders to an ntfy topic, and the Android ntfy app shows the notification in the system notification shade.
 
+## 2.0.1
+
+### 修复
+- **状态栏数字和面板对不上**：面板「待处理」是 16，底部状态栏却写 `notify 7/22`。
+  原因是同一个「待处理」被算了两遍 —— 面板走过滤 `#someday` 的列表，扫描结束时状态栏却直接拿全量提醒，
+  两处都写同一个计数对象，谁后跑谁赢。现在抽出 `notificationTasksFromReminders()` 当唯一口径，
+  面板徽章、状态栏、扫描回写全部走它，数字不会再跳，也不会再把「以后再说」的过期项算成红黄。
+- 状态栏 `过期/今天/未来` 三项同理对齐（旧口径把 6 条 `#someday` 过期项当红黄）。
+
 ## 2.0.0
 
 ### 修复
